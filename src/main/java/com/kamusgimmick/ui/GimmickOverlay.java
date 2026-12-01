@@ -1,0 +1,169 @@
+package com.kamusgimmick.ui;
+
+import com.kamusgimmick.gimmick.GimmickScene;
+
+import javax.swing.JPanel;
+import javax.swing.Timer;
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.geom.RoundRectangle2D;
+
+/**
+ * Efek gimmick yang muncul sebagai popup di atas halaman, lalu hilang sendiri.
+ * Tidak mengambil tempat tetap di layout seperti panel samping.
+ */
+public final class GimmickOverlay extends JPanel {
+    private static final long DISPLAY_MS = 10000;
+
+    private GimmickScene scene;
+    private Timer timer;
+    private float phase;
+    private long startedAt;
+    private boolean fading;
+
+    public GimmickOverlay() {
+        setOpaque(false);
+        setVisible(false);
+    }
+
+    public void show(GimmickScene next) {
+        if (next == null) {
+            return;
+        }
+        if (timer != null) {
+            timer.stop();
+        }
+        scene = next;
+        phase = 0f;
+        fading = false;
+        startedAt = System.currentTimeMillis();
+
+        int cardW = Math.min(580, Math.max(260, getWidth() - 80));
+        int cardH = Math.min(350, Math.max(210, getHeight() - 150));
+        scene.reset(cardW - 20, cardH - 72);
+
+        setVisible(true);
+        timer = new Timer(30, e -> {
+            if (!fading) {
+                phase = Math.min(1f, phase + 0.09f);
+                if (System.currentTimeMillis() - startedAt > DISPLAY_MS) {
+                    fading = true;
+                }
+            } else {
+                phase -= 0.06f;
+                if (phase <= 0f) {
+                    dismiss();
+                    return;
+                }
+            }
+            scene.tick();
+            repaint();
+        });
+        timer.start();
+    }
+
+    public void dismiss() {
+        if (timer != null) {
+            timer.stop();
+            timer = null;
+        }
+        scene = null;
+        setVisible(false);
+        repaint();
+    }
+
+    public boolean isActive() {
+        return scene != null;
+    }
+
+    /** Overlay tidak boleh memblokir klik pada halaman di bawahnya. */
+    @Override
+    public boolean contains(int x, int y) {
+        return false;
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        if (scene == null) {
+            return;
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // Pewarnaan latar seluruh halaman mengikuti tema gimmick.
+        Color tint = tintFor(scene);
+        g2.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), (int) (30 * phase)));
+        g2.fillRect(0, 0, getWidth(), getHeight());
+
+        int cardW = Math.min(580, Math.max(260, getWidth() - 80));
+        int cardH = Math.min(350, Math.max(210, getHeight() - 150));
+        int cx = (getWidth() - cardW) / 2;
+        int cy = Math.max(64, (getHeight() - cardH) / 2 - 30);
+
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, phase));
+
+        // bayangan
+        g2.setColor(new Color(15, 23, 42, 70));
+        g2.fillRoundRect(cx + 6, cy + 9, cardW, cardH, 26, 26);
+
+        // kartu
+        g2.setColor(new Color(255, 255, 255, 250));
+        g2.fillRoundRect(cx, cy, cardW, cardH, 26, 26);
+        g2.setColor(new Color(255, 255, 255, 220));
+        g2.setStroke(new BasicStroke(1.5f));
+        g2.drawRoundRect(cx, cy, cardW, cardH, 26, 26);
+
+        // header kartu
+        g2.setColor(new Color(15, 23, 42, 225));
+        g2.fillRoundRect(cx, cy, cardW, 38, 26, 26);
+        g2.fillRect(cx, cy + 20, cardW, 18);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        g2.setColor(Color.WHITE);
+        g2.drawString(scene.emoji() + "  " + scene.label() + "   •   efek khusus", cx + 16, cy + 25);
+
+        // area animasi
+        int innerX = cx + 10;
+        int innerY = cy + 42;
+        int innerW = cardW - 20;
+        int innerH = cardH - 72;
+        Shape oldClip = g2.getClip();
+        g2.clip(new RoundRectangle2D.Double(innerX, innerY, innerW, innerH, 18, 18));
+        Graphics2D inner = (Graphics2D) g2.create();
+        inner.translate(innerX, innerY);
+        scene.draw(inner, innerW, innerH);
+        inner.dispose();
+        g2.setClip(oldClip);
+
+        // petunjuk
+        g2.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+        g2.setColor(new Color(100, 116, 139));
+        FontMetrics fm = g2.getFontMetrics();
+        String hint = "klik di mana saja untuk menutup";
+        g2.drawString(hint, cx + (cardW - fm.stringWidth(hint)) / 2, cy + cardH - 12);
+
+        g2.dispose();
+    }
+
+    private Color tintFor(GimmickScene scene) {
+        String name = scene.getClass().getSimpleName();
+        if (name.equals("FireForestScene")) return new Color(0xF97316);
+        if (name.equals("RainScene")) return new Color(0x3B82F6);
+        if (name.equals("EarthquakeScene")) return new Color(0xA16207);
+        if (name.equals("SnowScene")) return new Color(0x60A5FA);
+        if (name.equals("SunScene")) return new Color(0xF59E0B);
+        if (name.equals("CatScene")) return new Color(0xF472B6);
+        if (name.equals("HeartScene")) return new Color(0xEC4899);
+        if (name.equals("CoffeeScene")) return new Color(0x92400E);
+        if (name.equals("StarScene")) return new Color(0x6366F1);
+        if (name.equals("NotFoundScene")) return new Color(0x64748B);
+        if (name.equals("ContohGimmick")) return new Color(0x6366F1);
+        return new Color(0x2563EB);
+    }
+}

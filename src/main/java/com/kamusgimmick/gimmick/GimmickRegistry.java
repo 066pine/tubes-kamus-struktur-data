@@ -1,0 +1,76 @@
+package com.kamusgimmick.gimmick;
+
+import com.kamusgimmick.data.RedBlackTree;
+import com.kamusgimmick.model.KamusEntry;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Supplier;
+
+/**
+ * Daftar aturan gimmick.
+ *
+ * SECARA DEFAULT KOSONG: tidak ada efek yang muncul saat mencari.
+ * Untuk menambah gimmick, ikuti langkah di README.md atau contoh di bawah:
+ *
+ *   1. Buat kelas scene (lihat ContohGimmick.java) yang mengimplementasikan GimmickScene.
+ *   2. Daftarkan kata kuncinya di RULES:
+ *
+ *        static {
+ *            RULES.add(new Rule(ContohGimmick::new, "contoh", "demo"));
+ *        }
+ *
+ *   3. (Opsional) beri tag "gimmick": "id" pada entri di dataset/kamus.json.
+ *   4. Jalankan build.bat / build.sh lagi.
+ */
+public final class GimmickRegistry {
+    private static final class Rule {
+        final List<String> keywords;
+        final Supplier<GimmickScene> factory;
+
+        Rule(Supplier<GimmickScene> factory, String... keywords) {
+            this.factory = factory;
+            this.keywords = Arrays.asList(keywords);
+        }
+
+        boolean matches(String haystack) {
+            for (String keyword : keywords) {
+                if (haystack.contains(keyword)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** Tempat mendaftarkan gimmick. Biarkan kosong jika belum ingin ada efek. */
+    private static final List<Rule> RULES = new ArrayList<>();
+
+    // CONTOH PENDAFTARAN (hapus tanda komentar untuk mengaktifkan):
+    // static {
+    //     RULES.add(new Rule(ContohGimmick::new, "contoh", "demo", "coba"));
+    // }
+
+    private GimmickRegistry() { }
+
+    /**
+     * Mengembalikan scene yang cocok, atau null bila tidak ada gimmick terdaftar.
+     * MainFrame hanya menampilkan popup bila hasilnya tidak null.
+     */
+    public static GimmickScene sceneFor(String query, KamusEntry entry) {
+        if (entry == null || RULES.isEmpty()) {
+            return null;
+        }
+        String haystack = " " + RedBlackTree.normalize(query) + " "
+                + RedBlackTree.normalize(entry.indonesia()) + " "
+                + RedBlackTree.normalize(entry.inggris()) + " "
+                + RedBlackTree.normalize(entry.gimmick()) + " ";
+        for (Rule rule : RULES) {
+            if (rule.matches(haystack)) {
+                return rule.factory.get();
+            }
+        }
+        return null;
+    }
+}
